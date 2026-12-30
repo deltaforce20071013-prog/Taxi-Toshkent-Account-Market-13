@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#101820">
+<title>Taxi Toshkent Market</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+:root{color-scheme:dark;--bg:#101820;--panel:#192630;--panel2:#223440;--text:#f4f7f8;--muted:#9eafb8;--accent:#f4b942;--line:#30434e;--green:#43c58a}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px system-ui,-apple-system,Segoe UI,sans-serif;padding-bottom:84px}
+header{padding:22px 18px 16px;background:linear-gradient(145deg,#203744,#101820);border-bottom:1px solid var(--line)}
+.brand{font-weight:900;letter-spacing:.5px;font-size:20px}.brand span{color:var(--accent)}.sub{color:var(--muted);font-size:12px;margin-top:4px}
+main{max-width:680px;margin:auto;padding:16px}.section{display:none}.section.active{display:block}.heading{font-size:19px;font-weight:800;margin:4px 0 14px}
+.hero{background:linear-gradient(135deg,#2a414d,#1b2b35);border:1px solid var(--line);border-radius:18px;padding:18px;margin-bottom:18px}.hero strong{font-size:20px}.hero p{color:var(--muted);margin:7px 0 0;font-size:13px}
+.actions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0}.action{background:var(--panel);border:1px solid var(--line);padding:15px;border-radius:15px;text-align:left;color:var(--text);font-weight:700}.action small{display:block;color:var(--muted);font-weight:400;margin-top:5px}
+.filters{display:flex;gap:8px;overflow:auto;padding-bottom:10px}.chip{white-space:nowrap;border:1px solid var(--line);background:var(--panel);color:var(--text);padding:9px 12px;border-radius:22px}.chip.active{background:var(--accent);color:#17212a;border-color:var(--accent);font-weight:800}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:15px;padding:14px;margin:10px 0}.row{display:flex;align-items:center;justify-content:space-between;gap:10px}.price{font-size:19px;font-weight:900;color:var(--accent)}.muted{color:var(--muted);font-size:12px}.tag{display:inline-block;background:var(--panel2);padding:5px 8px;border-radius:8px;font-size:12px;margin:3px 3px 0 0}
+label{display:block;font-weight:650;margin:13px 0 6px}input,textarea,select{width:100%;padding:13px;border:1px solid var(--line);border-radius:11px;background:#101b23;color:var(--text);font:inherit;outline:none}textarea{min-height:85px;resize:vertical}.carline{display:flex;gap:8px;margin:8px 0}.carline input{flex:1}.iconbtn,.primary,.secondary{border:0;border-radius:11px;padding:12px 15px;font-weight:800;font:inherit}.iconbtn{background:var(--panel2);color:var(--accent);min-width:46px;font-size:20px}.primary{background:var(--accent);color:#17212a;width:100%;margin-top:16px}.secondary{background:var(--panel2);color:var(--text)}
+nav{position:fixed;bottom:0;left:0;right:0;background:#14212a;border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(4,1fr);padding:8px 4px calc(8px + env(safe-area-inset-bottom));z-index:5}nav button{border:0;background:none;color:var(--muted);font-size:11px;padding:7px 2px}nav button b{display:block;font-size:19px;margin-bottom:2px}nav button.active{color:var(--accent)}
+.notice{border:1px solid #80652d;background:#3a301b;color:#f5d58e;padding:12px;border-radius:12px;font-size:12px;margin-top:12px}
+.empty{text-align:center;padding:28px 12px;color:var(--muted)}
+</style>
+</head>
+<body>
+<header><div class="brand">🚕 TAXI <span>TOSHKENT</span> MARKET</div><div class="sub">O‘yin akkauntlari uchun savdo maydoni</div></header>
+<main>
+<section id="home" class="section active">
+ <div class="hero"><strong>Akkauntingizni toping yoki soting</strong><p>Taxi Toshkent o‘yini akkauntlari uchun e’lonlar maydoni.</p></div>
+ <div class="actions"><button class="action" onclick="show('catalog')">🚘 Akkauntlar<small>Sotuvdagi e’lonlarni ko‘rish</small></button><button class="action" onclick="show('sell')">＋ Sotish<small>Yangi e’lon joylashtirish</small></button></div>
+ <div class="heading">So‘nggi e’lonlar</div><div id="homeListings" class="empty">Hozircha e’lonlar yo‘q.</div>
+</section>
+<section id="catalog" class="section">
+ <div class="heading">Akkauntlar katalogi</div>
+ <div class="filters"><button class="chip active" data-filter="all">Barchasi</button><button class="chip" data-filter="new">Eng yangilar</button><button class="chip" data-filter="low">50 minggacha</button><button class="chip" data-filter="mid">50–100 ming</button><button class="chip" data-filter="high">100 mingdan yuqori</button></div>
+ <div id="listings" class="empty">Hozircha e’lonlar yo‘q.</div>
+</section>
+<section id="sell" class="section">
+ <div class="heading">Akkaunt sotish</div>
+ <form id="sellForm">
+  <label>E’lon sarlavhasi</label><input id="title" maxlength="70" placeholder="Masalan: Kuchli akkaunt, ko‘p mashinali" required>
+  <label>Narxi (so‘m)</label><input id="price" type="number" min="1000" step="1000" placeholder="Masalan: 85000" required>
+  <label>Akkauntingizdagi avtomobillar</label><div class="muted">Sizda bor mashinalar nomini yozing (iloji bo‘lsa).</div>
+  <div id="cars"><div class="carline"><input class="car" placeholder="Avtomobil nomi"><button class="iconbtn addcar" type="button" aria-label="Yana avtomobil qo‘shish">＋</button></div></div>
+  <label>Qo‘shimcha ma’lumot</label><textarea id="details" maxlength="500" placeholder="Akkaunt haqida qo‘shimcha ma’lumot..."></textarea>
+  <button class="primary" type="submit">E’lonni ko‘rib chiqishga yuborish</button>
+  <div class="notice">E’lon joylashtirish hozircha demo rejimida. Haqiqiy savdo, chat va to‘lovlar server hamda administrator tekshiruvi ulangandan keyin ishlaydi.</div>
+ </form>
+</section>
+<section id="chats" class="section"><div class="heading">Chatlar</div><div class="empty">Savdo e’lonlari va xavfsiz chat tizimi backend ulangandan keyin paydo bo‘ladi.</div></section>
+<section id="profile" class="section"><div class="heading">Profilim</div><div class="card"><div class="row"><b id="userName">Telegram foydalanuvchisi</b><span class="tag">A’zo</span></div><p class="muted">Profil ma’lumotlari Telegram orqali serverga xavfsiz tekshiruv bilan ulanadi.</p></div><div class="card"><b>Mening e’lonlarim</b><div id="myListings" class="muted" style="margin-top:8px">Hozircha e’lon yo‘q.</div></div></section>
+</main>
+<nav><button class="active" data-page="home"><b>⌂</b>Bosh sahifa</button><button data-page="catalog"><b>🚘</b>Akkauntlar</button><button data-page="chats"><b>✉</b>Chatlar</button><button data-page="profile"><b>♙</b>Profil</button></nav>
+<script>
+const tg=window.Telegram?.WebApp;tg?.ready();tg?.expand();
+const state={listings:[],filter:'all'};
+const $=id=>document.getElementById(id);
+function show(page){document.querySelectorAll('.section').forEach(s=>s.classList.toggle('active',s.id===page));document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b.dataset.page===page));}
+document.querySelectorAll('nav button').forEach(b=>b.addEventListener('click',()=>show(b.dataset.page)));
+function addCar(){const line=document.createElement('div');line.className='carline';line.innerHTML='<input class="car" placeholder="Avtomobil nomi"><button class="iconbtn removecar" type="button" aria-label="O‘chirish">−</button>';line.querySelector('button').onclick=()=>line.remove();$('cars').append(line);}
+$('cars').addEventListener('click',e=>{if(e.target.closest('.addcar'))addCar();});
+function card(x){return '<article class="card"><div class="row"><b>'+escapeHtml(x.title)+'</b><span class="price">'+Number(x.price).toLocaleString('uz-UZ')+' so‘m</span></div><div style="margin-top:8px">'+x.cars.map(c=>'<span class="tag">'+escapeHtml(c)+'</span>').join('')+'</div><p class="muted">'+escapeHtml(x.details||'')+'</p><div class="muted">E’lon demo rejimida saqlandi</div></article>'}
+function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+function render(){let arr=state.listings.slice().sort((a,b)=>b.created-a.created);if(state.filter==='low')arr=arr.filter(x=>x.price<=50000);if(state.filter==='mid')arr=arr.filter(x=>x.price>50000&&x.price<=100000);if(state.filter==='high')arr=arr.filter(x=>x.price>100000);const html=arr.length?arr.map(card).join(''):'<div class="empty">Bu bo‘limda hozircha e’lon yo‘q.</div>';$('listings').innerHTML=html;$('homeListings').innerHTML=state.listings.length?state.listings.slice(-3).reverse().map(card).join(''):'<div class="empty">Hozircha e’lonlar yo‘q.</div>';$('myListings').innerHTML=state.listings.length?state.listings.map(x=>escapeHtml(x.title)).join('<br>'):'Hozircha e’lon yo‘q.';}
+document.querySelectorAll('[data-filter]').forEach(b=>b.onclick=()=>{state.filter=b.dataset.filter;document.querySelectorAll('[data-filter]').forEach(x=>x.classList.toggle('active',x===b));render();});
+$('sellForm').addEventListener('submit',e=>{e.preventDefault();const cars=[...document.querySelectorAll('.car')].map(x=>x.value.trim()).filter(Boolean);const item={title:$('title').value.trim(),price:Number($('price').value),cars,details:$('details').value.trim(),created:Date.now()};if(!item.title||!item.price)return;state.listings.push(item);render();e.target.reset();$('cars').innerHTML='<div class="carline"><input class="car" placeholder="Avtomobil nomi"><button class="iconbtn addcar" type="button">＋</button></div>';show('catalog');tg?.HapticFeedback?.notificationOccurred('success');});
+if(tg?.initDataUnsafe?.user?.first_name)$('userName').textContent=tg.initDataUnsafe.user.first_name;
+</script>
+</body></html>

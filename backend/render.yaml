@@ -10,3 +10,14 @@ services:
         sync: false
       - key: DATABASE_URL
         sync: false
+
+  - type: worker
+    name: taxi-toshkent-market-bot
+    runtime: docker
+    dockerfilePath: ./bot/Dockerfile
+    dockerContext: .
+    envVars:
+      - key: BOT_TOKEN
+        sync: false
+      - key: MINI_APP_URL
+        sync: false

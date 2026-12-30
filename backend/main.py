@@ -108,6 +108,23 @@ def get_listings():
         "created_at": r["created_at"], "seller_name": r["display_name"]
     } for r in rows]
 
+@app.get("/me/listings")
+def my_listings(x_telegram_init_data: str = Header(default="")):
+    if not x_telegram_init_data:
+        raise HTTPException(401, "Telegram orqali kirish talab qilinadi.")
+    user = current_user(x_telegram_init_data)
+    with connect() as db:
+        rows = db.execute(
+            "SELECT id,title,price,cars_json,details,created_at FROM listings "
+            "WHERE seller_id=? ORDER BY created_at DESC LIMIT 100",
+            (user["id"],)
+        ).fetchall()
+    return [{
+        "id": r["id"], "title": r["title"], "price": r["price"],
+        "cars": json.loads(r["cars_json"]), "details": r["details"],
+        "created_at": r["created_at"], "seller_name": user["name"]
+    } for r in rows]
+
 @app.post("/listings")
 def create_listing(data: ListingInput, x_telegram_init_data: str = Header(default="")):
     if not x_telegram_init_data:

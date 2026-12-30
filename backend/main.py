@@ -9,32 +9,60 @@ from fastapi import FastAPI, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
+DATABASE_URL = os.getenv("DATABASE_URL", "").strip()
 DB_PATH = os.getenv("DB_PATH", "market.db")
 BOT_TOKEN = os.getenv("BOT_TOKEN", "")
 
-app = FastAPI(title="Taxi Toshkent Market API", version="0.1.0")
+app = FastAPI(title="Taxi Toshkent Market API", version="0.2.0")
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],  # Restrict to your Mini App domain before production.
+    allow_origins=["*"],  # Replace with the exact HTTPS Mini App origin before production.
     allow_credentials=False,
     allow_methods=["GET", "POST"],
     allow_headers=["Content-Type", "X-Telegram-Init-Data"],
 )
 
 def connect():
+    if DATABASE_URL:
+        import psycopg
+        from psycopg.rows import dict_row
+        return psycopg.connect(DATABASE_URL, row_factory=dict_row)
     db = sqlite3.connect(DB_PATH)
     db.row_factory = sqlite3.Row
     return db
 
+def execute(db, sql, params=()):
+    if DATABASE_URL:
+        sql = sql.replace("?", "%s")
+        return db.execute(sql, params)
+    return db.execute(sql, params)
+
 def init_db():
-    with connect() as db:
-        db.execute("""CREATE TABLE IF NOT EXISTS users (
+    if DATABASE_URL:
+        users_sql = """CREATE TABLE IF NOT EXISTS users (
+            telegram_id BIGINT PRIMARY KEY,
+            display_name TEXT NOT NULL,
+            username TEXT,
+            created_at BIGINT NOT NULL
+        )"""
+        listings_sql = """CREATE TABLE IF NOT EXISTS listings (
+            id BIGSERIAL PRIMARY KEY,
+            seller_id BIGINT NOT NULL REFERENCES users(telegram_id),
+            title TEXT NOT NULL,
+            price BIGINT NOT NULL,
+            cars_json TEXT NOT NULL,
+            details TEXT NOT NULL DEFAULT '',
+            created_at BIGINT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'active'
+        )"""
+    else:
+        users_sql = """CREATE TABLE IF NOT EXISTS users (
             telegram_id INTEGER PRIMARY KEY,
             display_name TEXT NOT NULL,
             username TEXT,
             created_at INTEGER NOT NULL
-        )""")
-        db.execute("""CREATE TABLE IF NOT EXISTS listings (
+        )"""
+        listings_sql = """CREATE TABLE IF NOT EXISTS listings (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             seller_id INTEGER NOT NULL,
             title TEXT NOT NULL,
@@ -44,7 +72,10 @@ def init_db():
             created_at INTEGER NOT NULL,
             status TEXT NOT NULL DEFAULT 'active',
             FOREIGN KEY(seller_id) REFERENCES users(telegram_id)
-        )""")
+        )"""
+    with connect() as db:
+        execute(db, users_sql)
+        execute(db, listings_sql)
 
 @app.on_event("startup")
 def startup():
@@ -62,11 +93,16 @@ def verify_init_data(raw: str):
     expected = hmac.new(secret, check.encode(), hashlib.sha256).hexdigest()
     if not hmac.compare_digest(expected, received_hash):
         raise HTTPException(401, "Telegram tasdiqlashi noto‘g‘ri.")
-    auth_date = int(pairs.get("auth_date", "0"))
+    try:
+        auth_date = int(pairs.get("auth_date", "0"))
+    except ValueError:
+        auth_date = 0
     if not auth_date or abs(int(time.time()) - auth_date) > 86400:
         raise HTTPException(401, "Telegram sessiyasi eskirgan.")
     try:
         user = json.loads(pairs["user"])
+        if not user.get("id"):
+            raise ValueError("missing id")
     except Exception:
         raise HTTPException(401, "Telegram foydalanuvchisi o‘qilmadi.")
     return user
@@ -77,7 +113,8 @@ def current_user(init_data: str):
     name = (user.get("first_name", "") + " " + user.get("last_name", "")).strip() or "Foydalanuvchi"
     username = user.get("username")
     with connect() as db:
-        db.execute(
+        execute(
+            db,
             "INSERT INTO users(telegram_id,display_name,username,created_at) VALUES(?,?,?,?) "
             "ON CONFLICT(telegram_id) DO UPDATE SET display_name=excluded.display_name, username=excluded.username",
             (uid, name[:80], username, int(time.time()))
@@ -92,12 +129,13 @@ class ListingInput(BaseModel):
 
 @app.get("/health")
 def health():
-    return {"ok": True, "service": "taxi-toshkent-market-api"}
+    return {"ok": True, "service": "taxi-toshkent-market-api", "database": "postgresql" if DATABASE_URL else "sqlite"}
 
 @app.get("/listings")
 def get_listings():
     with connect() as db:
-        rows = db.execute(
+        rows = execute(
+            db,
             "SELECT l.id,l.title,l.price,l.cars_json,l.details,l.created_at,u.display_name "
             "FROM listings l JOIN users u ON u.telegram_id=l.seller_id "
             "WHERE l.status='active' ORDER BY l.created_at DESC LIMIT 200"
@@ -114,7 +152,8 @@ def my_listings(x_telegram_init_data: str = Header(default="")):
         raise HTTPException(401, "Telegram orqali kirish talab qilinadi.")
     user = current_user(x_telegram_init_data)
     with connect() as db:
-        rows = db.execute(
+        rows = execute(
+            db,
             "SELECT id,title,price,cars_json,details,created_at FROM listings "
             "WHERE seller_id=? ORDER BY created_at DESC LIMIT 100",
             (user["id"],)
@@ -134,13 +173,25 @@ def create_listing(data: ListingInput, x_telegram_init_data: str = Header(defaul
     if not cars:
         raise HTTPException(422, "Kamida bitta mashina nomini kiriting.")
     with connect() as db:
-        cur = db.execute(
-            "INSERT INTO listings(seller_id,title,price,cars_json,details,created_at) VALUES(?,?,?,?,?,?)",
-            (user["id"], data.title.strip(), data.price, json.dumps(cars, ensure_ascii=False),
-             data.details.strip(), int(time.time()))
-        )
-        listing_id = cur.lastrowid
+        if DATABASE_URL:
+            row = execute(
+                db,
+                "INSERT INTO listings(seller_id,title,price,cars_json,details,created_at) "
+                "VALUES(?,?,?,?,?,?) RETURNING id",
+                (user["id"], data.title.strip(), data.price, json.dumps(cars, ensure_ascii=False),
+                 data.details.strip(), int(time.time()))
+            ).fetchone()
+            listing_id = row["id"]
+        else:
+            cur = execute(
+                db,
+                "INSERT INTO listings(seller_id,title,price,cars_json,details,created_at) VALUES(?,?,?,?,?,?)",
+                (user["id"], data.title.strip(), data.price, json.dumps(cars, ensure_ascii=False),
+                 data.details.strip(), int(time.time()))
+            )
+            listing_id = cur.lastrowid
     return {"ok": True, "id": listing_id, "message": "E’lon saqlandi."}
 
-# No password collection, account credentials, escrow, payment, or commission logic.
+# Never collect game passwords or store account credentials.
+# No escrow, payment, or commission handling is implemented.
 # Account transfers and resale may be restricted by the game publisher's rules.

@@ -44,7 +44,7 @@ nav{position:fixed;bottom:0;left:0;right:0;background:#14212a;border-top:1px sol
   <div id="cars"><div class="carline"><input class="car" placeholder="Avtomobil nomi"><button class="iconbtn addcar" type="button" aria-label="Yana avtomobil qo‘shish">＋</button></div></div>
   <label>Qo‘shimcha ma’lumot</label><textarea id="details" maxlength="500" placeholder="Akkaunt haqida qo‘shimcha ma’lumot..."></textarea>
   <button class="primary" type="submit">E’lonni ko‘rib chiqishga yuborish</button>
-  <div class="notice">E’lon joylashtirish hozircha demo rejimida. Haqiqiy savdo, chat va to‘lovlar server hamda administrator tekshiruvi ulangandan keyin ishlaydi.</div>
+  <div class="notice" id="apiNotice">E’lonlar serverga yuboriladi. Server manzili sozlanmaguncha e’lon joylashtirish ishlamaydi. Akkaunt paroli yoki maxfiy kirish ma’lumotlarini kiritmang.</div>
  </form>
 </section>
 <section id="chats" class="section"><div class="heading">Chatlar</div><div class="empty">Savdo e’lonlari va xavfsiz chat tizimi backend ulangandan keyin paydo bo‘ladi.</div></section>
@@ -52,18 +52,90 @@ nav{position:fixed;bottom:0;left:0;right:0;background:#14212a;border-top:1px sol
 </main>
 <nav><button class="active" data-page="home"><b>⌂</b>Bosh sahifa</button><button data-page="catalog"><b>🚘</b>Akkauntlar</button><button data-page="chats"><b>✉</b>Chatlar</button><button data-page="profile"><b>♙</b>Profil</button></nav>
 <script>
-const tg=window.Telegram?.WebApp;tg?.ready();tg?.expand();
-const state={listings:[],filter:'all'};
+const tg=window.Telegram?.WebApp;
+tg?.ready();tg?.expand();
+// Deploy backend first, then replace this value with its HTTPS base URL.
+const API_BASE="";
+const state={listings:[],mine:[],filter:'all',loading:false};
 const $=id=>document.getElementById(id);
-function show(page){document.querySelectorAll('.section').forEach(s=>s.classList.toggle('active',s.id===page));document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b.dataset.page===page));}
+function show(page){
+ document.querySelectorAll('.section').forEach(s=>s.classList.toggle('active',s.id===page));
+ document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b.dataset.page===page));
+ if(page==='profile')loadMine();
+}
 document.querySelectorAll('nav button').forEach(b=>b.addEventListener('click',()=>show(b.dataset.page)));
-function addCar(){const line=document.createElement('div');line.className='carline';line.innerHTML='<input class="car" placeholder="Avtomobil nomi"><button class="iconbtn removecar" type="button" aria-label="O‘chirish">−</button>';line.querySelector('button').onclick=()=>line.remove();$('cars').append(line);}
+function addCar(){
+ const line=document.createElement('div');line.className='carline';
+ line.innerHTML='<input class="car" maxlength="60" placeholder="Avtomobil nomi"><button class="iconbtn removecar" type="button" aria-label="O‘chirish">−</button>';
+ line.querySelector('button').onclick=()=>line.remove();$('cars').append(line);
+}
 $('cars').addEventListener('click',e=>{if(e.target.closest('.addcar'))addCar();});
-function card(x){return '<article class="card"><div class="row"><b>'+escapeHtml(x.title)+'</b><span class="price">'+Number(x.price).toLocaleString('uz-UZ')+' so‘m</span></div><div style="margin-top:8px">'+x.cars.map(c=>'<span class="tag">'+escapeHtml(c)+'</span>').join('')+'</div><p class="muted">'+escapeHtml(x.details||'')+'</p><div class="muted">E’lon demo rejimida saqlandi</div></article>'}
-function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
-function render(){let arr=state.listings.slice().sort((a,b)=>b.created-a.created);if(state.filter==='low')arr=arr.filter(x=>x.price<=50000);if(state.filter==='mid')arr=arr.filter(x=>x.price>50000&&x.price<=100000);if(state.filter==='high')arr=arr.filter(x=>x.price>100000);const html=arr.length?arr.map(card).join(''):'<div class="empty">Bu bo‘limda hozircha e’lon yo‘q.</div>';$('listings').innerHTML=html;$('homeListings').innerHTML=state.listings.length?state.listings.slice(-3).reverse().map(card).join(''):'<div class="empty">Hozircha e’lonlar yo‘q.</div>';$('myListings').innerHTML=state.listings.length?state.listings.map(x=>escapeHtml(x.title)).join('<br>'):'Hozircha e’lon yo‘q.';}
-document.querySelectorAll('[data-filter]').forEach(b=>b.onclick=()=>{state.filter=b.dataset.filter;document.querySelectorAll('[data-filter]').forEach(x=>x.classList.toggle('active',x===b));render();});
-$('sellForm').addEventListener('submit',e=>{e.preventDefault();const cars=[...document.querySelectorAll('.car')].map(x=>x.value.trim()).filter(Boolean);const item={title:$('title').value.trim(),price:Number($('price').value),cars,details:$('details').value.trim(),created:Date.now()};if(!item.title||!item.price)return;state.listings.push(item);render();e.target.reset();$('cars').innerHTML='<div class="carline"><input class="car" placeholder="Avtomobil nomi"><button class="iconbtn addcar" type="button">＋</button></div>';show('catalog');tg?.HapticFeedback?.notificationOccurred('success');});
-if(tg?.initDataUnsafe?.user?.first_name)$('userName').textContent=tg.initDataUnsafe.user.first_name;
+function escapeHtml(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+function formatDate(ts){return ts?new Date(ts*1000).toLocaleDateString('uz-UZ'):'Sana ko‘rsatilmagan';}
+function card(x){
+ return '<article class="card"><div class="row"><b>'+escapeHtml(x.title)+'</b><span class="price">'+Number(x.price).toLocaleString('uz-UZ')+' so‘m</span></div>'+
+ '<div style="margin-top:8px">'+(x.cars||[]).map(c=>'<span class="tag">'+escapeHtml(c)+'</span>').join('')+'</div>'+
+ (x.details?'<p class="muted">'+escapeHtml(x.details)+'</p>':'')+
+ '<div class="row muted"><span>Sotuvchi: '+escapeHtml(x.seller_name||'Telegram foydalanuvchisi')+'</span><span>'+formatDate(x.created_at)+'</span></div></article>';
+}
+function render(){
+ let arr=state.listings.slice();
+ if(state.filter==='low')arr=arr.filter(x=>x.price<=50000);
+ if(state.filter==='mid')arr=arr.filter(x=>x.price>50000&&x.price<=100000);
+ if(state.filter==='high')arr=arr.filter(x=>x.price>100000);
+ const empty='<div class="empty">Hozircha e’lonlar yo‘q.</div>';
+ $('listings').innerHTML=arr.length?arr.map(card).join(''):empty;
+ $('homeListings').innerHTML=state.listings.length?state.listings.slice(0,3).map(card).join(''):empty;
+ $('myListings').innerHTML=state.mine.length?state.mine.map(x=>escapeHtml(x.title)+' · '+Number(x.price).toLocaleString('uz-UZ')+' so‘m').join('<br>'):'Hozircha e’lon yo‘q.';
+}
+function headers(){
+ const initData=tg?.initData||'';
+ return {'Content-Type':'application/json','X-Telegram-Init-Data':initData};
+}
+async function loadListings(){
+ if(!API_BASE){$('listings').innerHTML='<div class="empty">Backend HTTPS manzili sozlanishini kutmoqda.</div>';return;}
+ try{
+  const res=await fetch(API_BASE+'/listings');
+  if(!res.ok)throw new Error('Server javobi: '+res.status);
+  state.listings=await res.json();render();
+ }catch(err){$('listings').innerHTML='<div class="empty">E’lonlarni yuklab bo‘lmadi. Server manzilini tekshiring.</div>';console.error(err);}
+}
+async function loadMine(){
+ if(!API_BASE||!tg?.initData){$('myListings').textContent='Profil e’lonlari Telegram ichida va server ulangandan keyin ko‘rinadi.';return;}
+ try{
+  const res=await fetch(API_BASE+'/me/listings',{headers:headers()});
+  if(!res.ok)throw new Error('Server javobi: '+res.status);
+  state.mine=await res.json();render();
+ }catch(err){$('myListings').textContent='Shaxsiy e’lonlarni yuklab bo‘lmadi.';console.error(err);}
+}
+document.querySelectorAll('[data-filter]').forEach(b=>b.onclick=()=>{
+ state.filter=b.dataset.filter;
+ document.querySelectorAll('[data-filter]').forEach(x=>x.classList.toggle('active',x===b));render();
+});
+$('sellForm').addEventListener('submit',async e=>{
+ e.preventDefault();
+ if(!API_BASE){alert('Avval backend serverini joylashtirish kerak.');return;}
+ if(!tg?.initData){alert('E’lon faqat Telegram Mini App ichida joylashtiriladi.');return;}
+ const cars=[...document.querySelectorAll('.car')].map(x=>x.value.trim()).filter(Boolean);
+ const item={title:$('title').value.trim(),price:Number($('price').value),cars,details:$('details').value.trim()};
+ if(!item.title||!item.price||!cars.length){alert('Sarlavha, narx va kamida bitta avtomobil nomini kiriting.');return;}
+ const submit=e.target.querySelector('button[type="submit"]');submit.disabled=true;submit.textContent='Yuborilmoqda...';
+ try{
+  const res=await fetch(API_BASE+'/listings',{method:'POST',headers:headers(),body:JSON.stringify(item)});
+  const data=await res.json();
+  if(!res.ok)throw new Error(data.detail||'E’lon yuborilmadi.');
+  e.target.reset();
+  $('cars').innerHTML='<div class="carline"><input class="car" maxlength="60" placeholder="Avtomobil nomi"><button class="iconbtn addcar" type="button">＋</button></div>';
+  await loadListings();await loadMine();show('catalog');
+  tg?.HapticFeedback?.notificationOccurred('success');alert('E’lon serverga saqlandi.');
+ }catch(err){alert(err.message||'Server bilan bog‘lanib bo‘lmadi.');}
+ finally{submit.disabled=false;submit.textContent='E’lonni ko‘rib chiqishga yuborish';}
+});
+if(tg?.initDataUnsafe?.user){
+ const u=tg.initDataUnsafe.user;
+ $('userName').textContent=[u.first_name,u.last_name].filter(Boolean).join(' ')||'Telegram foydalanuvchisi';
+}
+if(!API_BASE)$('apiNotice').textContent='Backend server hali joylashtirilmagan. Server manzili qo‘shilgach e’lonlar bazaga saqlanadi. Akkaunt paroli yoki maxfiy kirish ma’lumotlarini kiritmang.';
+loadListings();
 </script>
 </body></html>

@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: taxi-toshkent-market-api
+    runtime: docker
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    envVars:
+      - key: BOT_TOKEN
+        sync: false
+      - key: DB_PATH
+        value: /tmp/market.db

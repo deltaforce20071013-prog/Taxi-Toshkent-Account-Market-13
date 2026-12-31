@@ -14,9 +14,13 @@ DB_PATH = os.getenv("DB_PATH", "market.db")
 BOT_TOKEN = os.getenv("BOT_TOKEN", "")
 
 app = FastAPI(title="Taxi Toshkent Market API", version="0.2.0")
+MINI_APP_URL = os.getenv(
+    "MINI_APP_URL",
+    "https://deltaforce20071013-prog.github.io/Taxi-Toshkent-Account-Market-13/"
+).strip().rstrip("/")
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],  # Replace with the exact HTTPS Mini App origin before production.
+    allow_origins=[MINI_APP_URL],
     allow_credentials=False,
     allow_methods=["GET", "POST"],
     allow_headers=["Content-Type", "X-Telegram-Init-Data"],
